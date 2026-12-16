@@ -841,7 +841,7 @@ fun SettingsScreen(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         )
-        val sheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.42f
+        val sheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.65f
         val aboutSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
         ModalBottomSheet(
@@ -1021,7 +1021,9 @@ private fun AboutBottomSheetContent(
             .padding(bottom = 20.dp)
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState())
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
         ) {
             Text(
                 text = "Море Карт",

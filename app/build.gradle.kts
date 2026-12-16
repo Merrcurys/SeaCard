@@ -81,7 +81,7 @@ android {
     productFlavors {
         create("merrcurys") {
             dimension = "brand"
-            applicationId = "ru.merrcurys.seacard"
+            applicationId = "ru.merrcurys.seacard2"
             signingConfig = if (hasMerrcurysKey) {
                 signingConfigs.getByName("merrcurys")
             } else {
