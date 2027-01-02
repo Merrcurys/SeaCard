@@ -5,7 +5,6 @@ import android.content.Context
 import android.nfc.NfcAdapter
 import android.nfc.NfcManager
 import android.util.Log
-import ru.merrcurys.seacard.core.prefs.SettingsKeys
 
 /**
  * «Пауза NFC» на время, пока приложение открыто.
@@ -41,11 +40,6 @@ object NfcPauseManager {
 
     /** Есть ли на устройстве NFC-адаптер. */
     fun isSupported(context: Context): Boolean = adapter(context) != null
-
-    /** Включена ли пользователем пауза NFC (значение настройки). */
-    fun isPauseEnabled(context: Context): Boolean =
-        context.getSharedPreferences(SettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(SettingsKeys.KEY_PAUSE_NFC, false)
 
     /** Применяет настройку к конкретной активности: включить или снять reader mode. */
     fun apply(activity: Activity, pause: Boolean) {

@@ -1,5 +1,6 @@
 package ru.merrcurys.seacard
 
+import ru.merrcurys.seacard.data.repository.Repositories
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
@@ -8,6 +9,8 @@ import ru.merrcurys.seacard.core.db.PrefsToRoomMigration
 import ru.merrcurys.seacard.core.nfc.NfcPauseManager
 
 class SeaCardApplication : Application() {
+    internal val repositories by lazy { Repositories(this) }
+
     override fun onCreate() {
         super.onCreate()
         runBlocking {
@@ -18,7 +21,7 @@ class SeaCardApplication : Application() {
         // reader mode включается на возобновлённой активности и снимается при уходе в фон.
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
-                if (NfcPauseManager.isPauseEnabled(activity)) {
+                if (repositories.settings.pauseNfc.value) {
                     NfcPauseManager.enable(activity)
                 } else {
                     NfcPauseManager.disable(activity)

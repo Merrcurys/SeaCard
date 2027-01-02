@@ -7,14 +7,13 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Shader
 import android.util.Log
 import android.util.TypedValue
 import android.widget.RemoteViews
 import ru.merrcurys.seacard.R
-import ru.merrcurys.seacard.core.db.DatabaseProvider
-import ru.merrcurys.seacard.core.utils.CardSortUtil
+import ru.merrcurys.seacard.core.design.CARD_ASPECT_RATIO
+import ru.merrcurys.seacard.data.repository.repositories
 import ru.merrcurys.seacard.domain.entity.Card
 import java.io.File
 
@@ -34,30 +33,27 @@ internal object SeaCardWidgetData {
 
     /** Макс. сторона превью: ячейка ~90–100dp, меньший запас снижает риск OOM и размер Parcel. */
     private const val THUMBNAIL_MAX_DP = 120f
-    private const val CORNER_RADIUS_DP = 8f
-    private const val WIDGET_COVER_ASPECT_RATIO = 1.574f
 
-    suspend fun loadCards(context: Context): List<Card> {
-        val raw = DatabaseProvider.get(context).cardDao().getAll().map { it.toCard() }
-        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        return CardSortUtil.sorted(raw, prefs.getString("sort_type", null))
-    }
+    suspend fun loadCards(context: Context): List<Card> = context.repositories.cards.sortedCards()
 
     /**
      * Собирает один элемент сетки. Никогда не бросает исключение и никогда не возвращает
      * null: на Android 16+ один null-элемент делает невалидной всю коллекцию, и виджет
      * целиком перестаёт обновляться (остаётся пустым).
      */
-    fun buildItem(context: Context, card: Card): RemoteViews {
+    fun buildItem(context: Context, card: Card, legacyWidthDp: Float? = null): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_seacard_item)
         try {
             val bitmap = decodeCoverThumbnail(context, card)
             if (bitmap != null) {
-                val cropped = centerCropToAspectRatio(bitmap, WIDGET_COVER_ASPECT_RATIO)
+                val cropped = centerCropToAspectRatio(bitmap, CARD_ASPECT_RATIO)
                 if (cropped !== bitmap) bitmap.recycle()
-                val rounded = roundCorners(cropped, cornerRadiusPx(context))
-                if (rounded !== cropped) cropped.recycle()
-                views.setImageViewBitmap(R.id.widget_card_cover, rounded)
+                val display = if (legacyWidthDp != null) {
+                    val radiusDp = context.resources.getDimension(R.dimen.card_corner_radius) /
+                        context.resources.displayMetrics.density
+                    roundedThumbnail(cropped, radiusDp / legacyWidthDp).also { cropped.recycle() }
+                } else cropped
+                views.setImageViewBitmap(R.id.widget_card_cover, display)
             } else {
                 views.setImageViewResource(R.id.widget_card_cover, R.drawable.widget_card_placeholder)
             }
@@ -74,13 +70,6 @@ internal object SeaCardWidgetData {
         RemoteViews(context.packageName, R.layout.widget_seacard_item).apply {
             setImageViewResource(R.id.widget_card_cover, R.drawable.widget_card_placeholder)
         }
-
-    private fun cornerRadiusPx(context: Context): Float =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            CORNER_RADIUS_DP,
-            context.resources.displayMetrics
-        )
 
     private fun thumbnailMaxSidePx(context: Context): Int =
         TypedValue.applyDimension(
@@ -131,18 +120,16 @@ internal object SeaCardWidgetData {
         return inSampleSize.coerceAtLeast(1)
     }
 
-    private fun roundCorners(source: Bitmap, cornerRadius: Float): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
+    // Учитываем масштаб ImageView: исходники могут быть разного разрешения.
+    private fun roundedThumbnail(source: Bitmap, radiusFraction: Float): Bitmap {
+        val width = source.width
+        val height = source.height
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val radius = (width * radiusFraction).coerceAtMost(height / 2f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
-        canvas.drawRoundRect(
-            RectF(0f, 0f, source.width.toFloat(), source.height.toFloat()),
-            cornerRadius,
-            cornerRadius,
-            paint
-        )
+        Canvas(output).drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
         return output
     }
 

@@ -1,47 +1,41 @@
 package ru.merrcurys.seacard.features.scan
 
 import android.app.Application
-import android.graphics.Bitmap
+import ru.merrcurys.seacard.data.repository.repositories
+import ru.merrcurys.seacard.data.storage.TemporaryPhotos
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
-import ru.merrcurys.seacard.core.db.CardEntity
-import ru.merrcurys.seacard.core.db.CardFolderRefEntity
-import ru.merrcurys.seacard.core.db.DatabaseProvider
-import ru.merrcurys.seacard.core.db.createWithValidation
+import ru.merrcurys.seacard.core.utils.CoverNames
 import ru.merrcurys.seacard.core.utils.FolderCreationResult
 import ru.merrcurys.seacard.domain.entity.Folder
-import ru.merrcurys.seacard.core.utils.ColorCoverGenerator
-import ru.merrcurys.seacard.core.utils.CoverBitmapStorage
-import ru.merrcurys.seacard.core.utils.CoverNames
-import java.io.File
 
 class ScanCardViewModel(
     application: Application,
-    val coverAsset: String?,
+    coverAsset: String?,
     initialFolderId: Long? = null
 ) : AndroidViewModel(application) {
 
-    private val app = application
-    private val db = DatabaseProvider.get(application)
-    private val dao = db.cardDao()
-    private val folderDao = db.cardFolderDao()
-    private val refDao = db.cardFolderRefDao()
+    private val cards = application.repositories.cards
+    private val folderRepository = application.repositories.folders
+    val gradientColor = application.repositories.settings.gradientColor
+    val foldersEnabled = application.repositories.settings.foldersEnabled
+    internal val photos = TemporaryPhotos(application.cacheDir)
+
+    override fun onCleared() {
+        photos.close()
+        super.onCleared()
+    }
 
     val folderIds = MutableStateFlow(
         initialFolderId?.let { setOf(it) } ?: emptySet()
     )
 
-    val folders: StateFlow<List<Folder>> = folderDao.getAllFlow()
-        .map { list -> list.map { it.toFolder() } }
+    val folders: StateFlow<List<Folder>> = folderRepository.folders
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -52,12 +46,12 @@ class ScanCardViewModel(
         folderIds.value = ids
     }
 
-    suspend fun createFolder(rawName: String): FolderCreationResult = withContext(Dispatchers.IO) {
-        val result = folderDao.createWithValidation(rawName)
+    suspend fun createFolder(rawName: String): FolderCreationResult {
+        val result = folderRepository.create(rawName)
         if (result is FolderCreationResult.Success) {
             folderIds.value = folderIds.value + result.folder.id
         }
-        result
+        return result
     }
 
     val initialCardName: String = coverAsset?.let {
@@ -71,16 +65,13 @@ class ScanCardViewModel(
     val scanned = MutableStateFlow(false)
     val scanSuccess = MutableStateFlow(false)
     val codeTypeState = MutableStateFlow("")
-    val cardSaved = MutableStateFlow(false)
+    private val saving = MutableStateFlow(false)
+    val selectedAsset = MutableStateFlow(coverAsset)
     // true — форма «Добавить карту» открыта (любой способ добавления)
     val manualMode = MutableStateFlow(false)
 
     val frontCoverUri = MutableStateFlow<Uri?>(null)
     val backCoverUri = MutableStateFlow<Uri?>(null)
-    val showFrontCropDialog = MutableStateFlow(false)
-    val showBackCropDialog = MutableStateFlow(false)
-    val frontCropImageUri = MutableStateFlow<Uri?>(null)
-    val backCropImageUri = MutableStateFlow<Uri?>(null)
 
     fun setCardName(name: String) { cardName.value = name }
     fun setCardCode(code: String) { cardCode.value = code }
@@ -118,159 +109,28 @@ class ScanCardViewModel(
         scanned.value = true
     }
 
-    fun showFrontCrop(uri: Uri) {
-        frontCropImageUri.value = uri
-        showFrontCropDialog.value = true
+    fun setFrontCoverUri(uri: Uri) { frontCoverUri.value = uri }
+
+    fun removeFrontCover() {
+        if (frontCoverUri.value != null) frontCoverUri.value = null
+        else selectedAsset.value = null
     }
 
-    fun showBackCrop(uri: Uri) {
-        backCropImageUri.value = uri
-        showBackCropDialog.value = true
-    }
-
-    fun onFrontCropResult(bitmap: Bitmap) {
-        val file = File.createTempFile("front_crop_", ".webp", app.cacheDir)
-        CoverBitmapStorage.saveBitmapAsWebpFile(file, bitmap)
-        frontCoverUri.value = Uri.fromFile(file)
-        showFrontCropDialog.value = false
-        frontCropImageUri.value = null
-    }
-
-    fun onBackCropResult(bitmap: Bitmap) {
-        val file = File.createTempFile("back_crop_", ".webp", app.cacheDir)
-        CoverBitmapStorage.saveBitmapAsWebpFile(file, bitmap)
-        backCoverUri.value = Uri.fromFile(file)
-        showBackCropDialog.value = false
-        backCropImageUri.value = null
-    }
-
-    fun dismissFrontCrop() {
-        showFrontCropDialog.value = false
-        frontCropImageUri.value = null
-    }
-
-    fun dismissBackCrop() {
-        showBackCropDialog.value = false
-        backCropImageUri.value = null
-    }
-
-    fun setFrontCoverUri(uri: Uri?) { frontCoverUri.value = uri }
     fun setBackCoverUri(uri: Uri?) { backCoverUri.value = uri }
 
-    private fun saveBitmapAsWebp(bitmap: Bitmap, fileName: String): String? =
-        CoverBitmapStorage.saveBitmapAsWebpToCovers(app.filesDir, bitmap, fileName)
-
-    private fun normalizeCardName(name: String): String =
-        name
-            .lines()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
-
-    suspend fun saveCardWithCover(
-        name: String,
-        code: String,
-        codeType: String,
-        color: Int,
-        frontPath: String?,
-        backPath: String?
-    ) = withContext(Dispatchers.IO) {
-        val normalizedName = normalizeCardName(name)
-        val timestamp = System.currentTimeMillis()
-        // Если ассет-обложку удалили из приложения в новой версии, не ссылаемся на
-        // несуществующий файл — генерируем обычную цветную обложку.
-        val resolvedFrontPath = if (
-            frontPath != null && frontPath.startsWith("cards/") && !assetExists(frontPath)
-        ) {
-            val safeName = CoverBitmapStorage.safeFileNamePart(normalizedName)
-            ColorCoverGenerator.generateAndSaveAsWebp(app, normalizedName, color, "front_${safeName}_$timestamp.webp")
-        } else {
-            frontPath
+    suspend fun saveCard(name: String, code: String, type: String, color: Int): Boolean {
+        if (!saving.compareAndSet(false, true)) return false
+        val front = frontCoverUri.value
+        val back = backCoverUri.value
+        val asset = selectedAsset.value
+        val selectedFolders = folderIds.value
+        return try {
+            cards.add(name, code, type, color, front, back, asset, selectedFolders)
+            true
+        } catch (e: Exception) {
+            saving.value = false
+            throw e
         }
-        db.withTransaction {
-            val cardId = dao.insert(CardEntity(
-                name = normalizedName,
-                code = code,
-                type = codeType,
-                addTime = timestamp,
-                usageCount = 0,
-                color = color,
-                frontCoverPath = resolvedFrontPath,
-                backCoverPath = backPath,
-                note = null,
-                sortOrder = -timestamp
-            ))
-            val selectedFolders = folderIds.value
-            if (selectedFolders.isNotEmpty()) {
-                refDao.insertAll(selectedFolders.map { CardFolderRefEntity(cardId, it) })
-            }
-        }
-        ru.merrcurys.seacard.widget.SeaCardAppWidgetProvider.notifyDataChanged(app)
-    }
-
-    private fun assetExists(path: String): Boolean = try {
-        app.assets.open(path).use { }
-        true
-    } catch (_: Exception) {
-        false
-    }
-
-    /** Сохраняет карту с обложками из Uri (конвертирует в файлы). Если обложка не выбрана — генерирует из цвета и названия. */
-    suspend fun saveCardWithCoverUris(
-        name: String,
-        code: String,
-        codeType: String,
-        color: Int
-    ): Boolean = withContext(Dispatchers.IO) {
-        val normalizedName = normalizeCardName(name)
-        if (normalizedName.isBlank()) return@withContext false
-        var frontPath: String? = null
-        var backPath: String? = null
-        val timestamp = System.currentTimeMillis()
-        frontCoverUri.value?.let { uri ->
-            try {
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    val bmp = android.graphics.BitmapFactory.decodeStream(input)
-                    if (bmp != null) frontPath = saveBitmapAsWebp(
-                        bmp,
-                        "front_${CoverBitmapStorage.safeFileNamePart(normalizedName)}_$timestamp.webp"
-                    )
-                }
-            } catch (_: Exception) { }
-        }
-        if (frontPath == null && coverAsset == null) {
-            val safeName = CoverBitmapStorage.safeFileNamePart(normalizedName)
-            frontPath = ColorCoverGenerator.generateAndSaveAsWebp(app, normalizedName, color, "front_${safeName}_$timestamp.webp")
-        }
-        backCoverUri.value?.let { uri ->
-            try {
-                app.contentResolver.openInputStream(uri)?.use { input ->
-                    val bmp = android.graphics.BitmapFactory.decodeStream(input)
-                    if (bmp != null) backPath = saveBitmapAsWebp(
-                        bmp,
-                        "back_${CoverBitmapStorage.safeFileNamePart(normalizedName)}_$timestamp.webp"
-                    )
-                }
-            } catch (_: Exception) { }
-        }
-        saveCardWithCover(normalizedName, code, codeType, color, frontPath, backPath)
-        cardSaved.value = true
-        true
-    }
-
-    /** Для сценария с coverAsset: сохранить и вернуть true один раз. */
-    suspend fun saveIfCoverAssetReady(): Boolean {
-        val asset = coverAsset ?: return false
-        val name = normalizeCardName(cardName.value)
-        val code = cardCode.value
-        val codeType = codeTypeState.value.ifBlank { "barcode" }
-        val color = selectedColor.value
-        // Карты без штрих-кода (тип "none") можно сохранять с пустым кодом
-        val needsCode = codeType != "none"
-        if (name.isBlank() || (needsCode && code.isBlank()) || cardSaved.value) return false
-        saveCardWithCover(name, code, codeType, color, asset, null)
-        cardSaved.value = true
-        return true
     }
 
     companion object {
@@ -282,4 +142,14 @@ class ScanCardViewModel(
             else -> "qr"
         }
     }
+}
+
+class ScanCardViewModelFactory(
+    private val application: Application,
+    private val coverAsset: String?,
+    private val initialFolderId: Long? = null
+) : androidx.lifecycle.ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+        ScanCardViewModel(application, coverAsset, initialFolderId) as T
 }

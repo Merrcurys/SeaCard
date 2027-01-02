@@ -1,6 +1,6 @@
 package ru.merrcurys.seacard.core.utils
 
-import android.content.Context
+import ru.merrcurys.seacard.data.storage.TemporaryPhotos
 import android.graphics.Bitmap
 import android.os.Build
 import java.io.File
@@ -36,34 +36,12 @@ object CoverBitmapStorage {
         return bitmap.scale(nw, nh)
     }
 
-    fun saveBitmapAsWebpToCovers(filesDir: File, bitmap: Bitmap, fileName: String, quality: Int = 90): String? {
-        val scaled = scaleDownForCoverIfNeeded(bitmap)
-        return try {
-            val coversDir = File(filesDir, "covers")
-            if (!coversDir.exists()) coversDir.mkdirs()
-            val file = File(coversDir, fileName)
-            FileOutputStream(file).use { out ->
-                scaled.compress(webpLossyFormat, quality, out)
-            }
-            file.absolutePath
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        } finally {
-            if (scaled !== bitmap) bitmap.recycle()
-            scaled.recycle()
-        }
-    }
-
-    fun saveBitmapAsWebpToCovers(context: Context, bitmap: Bitmap, fileName: String, quality: Int = 90): String? =
-        saveBitmapAsWebpToCovers(context.filesDir, bitmap, fileName, quality)
-
     /** Сохраняет в [dest] и освобождает [bitmap]. */
     fun saveBitmapAsWebpFile(dest: File, bitmap: Bitmap, quality: Int = 90): Boolean {
         val scaled = scaleDownForCoverIfNeeded(bitmap)
         return try {
             FileOutputStream(dest).use { out ->
-                scaled.compress(webpLossyFormat, quality, out)
+                check(scaled.compress(webpLossyFormat, quality, out))
             }
             true
         } catch (e: Exception) {
@@ -75,19 +53,15 @@ object CoverBitmapStorage {
         }
     }
 
-    /** Безопасная часть имени файла обложки: без спецсимволов и ограничения имени карты. */
-    fun safeFileNamePart(name: String, maxLength: Int = 40): String =
-        name.replace(Regex("[^a-zA-Zа-яА-ЯёЁ0-9\\-_]"), "_").take(maxLength).ifBlank { "card" }
-
-    /**
-     * Удаляет файл пользовательской обложки. Пути-ассеты (`cards/...`) не трогаем:
-     * они лежат в APK, общие для всех карт и доступны только на чтение.
-     */
-    fun deleteLocalCover(path: String?) {
-        if (path.isNullOrBlank() || path.startsWith("cards/")) return
-        try {
-            File(path).delete()
-        } catch (_: Exception) {
+    internal fun saveCrop(photos: TemporaryPhotos, bitmap: Bitmap): android.net.Uri? {
+        val file = try {
+            photos.cropFile()
+        } catch (_: java.io.IOException) {
+            bitmap.recycle()
+            return null
         }
+        if (saveBitmapAsWebpFile(file, bitmap)) return android.net.Uri.fromFile(file)
+        file.delete()
+        return null
     }
 }

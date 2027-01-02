@@ -1,5 +1,6 @@
 package ru.merrcurys.seacard.features.main
 
+import ru.merrcurys.seacard.core.design.CARD_ASPECT_RATIO
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,12 +43,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import ru.merrcurys.seacard.core.design.GradientBackground
-import ru.merrcurys.seacard.core.design.GradientUtils
 import kotlin.text.substringBeforeLast
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CardCoverPickerScreen(
+    gradientColor: Color,
     onCoverSelected: (String?) -> Unit,
     onBack: () -> Unit
 ) {
@@ -66,7 +67,6 @@ fun CardCoverPickerScreen(
             SortType.NAME_DESC_LATIN
         )
     }
-    val gradientColor = GradientUtils.loadGradientColorPref(context)
     GradientBackground(gradientColor = gradientColor) {
         BackHandler(onBack = onBack)
         LaunchedEffect(Unit) {
@@ -220,7 +220,7 @@ fun CardCoverPickerScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         // Устанавливаем соотношение сторон 1.574
-                                        .aspectRatio(1.574f)
+                                        .aspectRatio(CARD_ASPECT_RATIO)
                                         .fillMaxWidth()
                                         .clickable { onCoverSelected(assetPath) },
                                     colors = CardDefaults.cardColors(containerColor = Color.Transparent)

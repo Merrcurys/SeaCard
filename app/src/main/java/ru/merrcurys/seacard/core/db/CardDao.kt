@@ -22,6 +22,12 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE name = :name AND code = :code AND type = :type LIMIT 1")
     suspend fun getByNameCodeType(name: String, code: String, type: String): CardEntity?
 
+    @Query("""
+        SELECT frontCoverPath AS path FROM cards WHERE frontCoverPath IS NOT NULL
+        UNION SELECT backCoverPath AS path FROM cards WHERE backCoverPath IS NOT NULL
+    """)
+    suspend fun usedCoverPaths(): List<String>
+
     @Insert
     suspend fun insert(entity: CardEntity): Long
 

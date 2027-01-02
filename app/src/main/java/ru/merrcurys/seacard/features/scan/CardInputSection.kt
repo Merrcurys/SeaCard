@@ -1,5 +1,6 @@
 package ru.merrcurys.seacard.features.scan
 
+import ru.merrcurys.seacard.core.design.CARD_ASPECT_RATIO
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -42,7 +43,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.merrcurys.seacard.core.design.GradientBackground
-import ru.merrcurys.seacard.core.design.GradientUtils
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,7 +93,6 @@ fun loadBitmap(frontCoverUri: Uri?, coverAsset: String?): android.graphics.Bitma
     }
 }
 
-private val CoverPickerShape = RoundedCornerShape(18.dp)
 
 @Composable
 private fun loadBitmapFromUri(uri: Uri?): android.graphics.Bitmap? {
@@ -121,6 +120,7 @@ private fun CoverPickerSlot(
     onRemove: (() -> Unit)?,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val coverShape = RoundedCornerShape(androidx.compose.ui.res.dimensionResource(ru.merrcurys.seacard.R.dimen.card_corner_radius))
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -130,9 +130,9 @@ private fun CoverPickerSlot(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.574f)
+                .aspectRatio(CARD_ASPECT_RATIO)
                 .graphicsLayer {
-                    shape = CoverPickerShape
+                    shape = coverShape
                     clip = true
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
@@ -489,6 +489,7 @@ private fun ColorPickerHandle(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CardInputSection(
+    gradientColor: Color,
     cardName: String,
     cardCode: String,
     selectedColor: Int,
@@ -518,7 +519,6 @@ fun CardInputSection(
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    val gradientColor = GradientUtils.loadGradientColorPref(context)
     var showRgbColorDialog by remember { mutableStateOf(false) }
     var showFolderSheet by remember { mutableStateOf(false) }
     var colorManuallyOverridden by remember { mutableStateOf(false) }

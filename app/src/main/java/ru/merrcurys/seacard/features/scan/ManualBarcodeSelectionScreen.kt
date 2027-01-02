@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,7 +32,6 @@ import ru.merrcurys.seacard.core.barcode.MANUAL_BARCODE_PREVIEW_TYPES
 import ru.merrcurys.seacard.core.barcode.barcodePreviewCacheKey
 import ru.merrcurys.seacard.core.barcode.generateBarcodePreviewBitmap
 import ru.merrcurys.seacard.core.design.GradientBackground
-import ru.merrcurys.seacard.core.design.GradientUtils
 import kotlin.time.Duration.Companion.milliseconds
 
 private val PreviewCardHeight = 96.dp
@@ -42,12 +40,11 @@ private const val INPUT_DEBOUNCE_MS = 350L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualBarcodeSelectionScreen(
+    gradientColor: Color,
     onBack: () -> Unit,
     onBarcodeSelected: (code: String, type: String) -> Unit
 ) {
-    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    val gradientColor = GradientUtils.loadGradientColorPref(context)
     var cardNumber by remember { mutableStateOf("") }
     var debouncedNumber by remember { mutableStateOf("") }
     var previewCache by remember { mutableStateOf<Map<String, Bitmap?>>(emptyMap()) }

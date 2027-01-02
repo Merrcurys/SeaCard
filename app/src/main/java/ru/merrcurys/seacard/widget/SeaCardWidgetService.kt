@@ -1,5 +1,6 @@
 package ru.merrcurys.seacard.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.widget.RemoteViewsService
 
@@ -12,5 +13,8 @@ import android.widget.RemoteViewsService
  */
 class SeaCardWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        SeaCardRemoteViewsFactory(applicationContext)
+        SeaCardRemoteViewsFactory(
+            applicationContext,
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        )
 }

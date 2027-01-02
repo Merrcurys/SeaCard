@@ -1,28 +1,20 @@
 package ru.merrcurys.seacard.core.utils
 
-/**
- * Перестановка карт внутри отфильтрованного списка (например, внутри вкладки-папки).
- * Видимые карты получают те же слоты sortOrder, которые занимали в глобальном
- * CUSTOM-порядке, поэтому карты из других папок не съезжают.
- */
 object CardReorderUtil {
-
     /**
-     * @param allInCustomOrder id всех карт в текущем CUSTOM-порядке
-     *        (sortOrder, затем addTime DESC).
-     * @param visibleNewOrder новый порядок видимых карт после drag.
-     * @return id -> новый sortOrder для видимых карт.
+     * Переставляем видимые карты на их исходных местах. Нумеруем весь список,
+     * поскольку прежние sortOrder могут быть отрицательными, разреженными или одинаковыми.
      */
-    fun assignSlots(
-        allInCustomOrder: List<Long>,
-        visibleNewOrder: List<Long>
-    ): Map<Long, Long> {
-        if (allInCustomOrder.isEmpty() || visibleNewOrder.isEmpty()) return emptyMap()
-        val positionById = allInCustomOrder.withIndex().associate { (index, id) -> id to index.toLong() }
-        val slots = visibleNewOrder.mapNotNull { positionById[it] }.sorted()
-        return visibleNewOrder
-            .filter { positionById.containsKey(it) }
-            .mapIndexed { index, id -> id to slots[index] }
-            .toMap()
+    fun assignSlots(allInCustomOrder: List<Long>, visibleNewOrder: List<Long>): Map<Long, Long> {
+        val known = allInCustomOrder.toHashSet()
+        val visible = visibleNewOrder.filterTo(linkedSetOf()) { it in known }
+        if (visible.isEmpty()) return emptyMap()
+        val replacements = visible.iterator()
+        return buildMap {
+            allInCustomOrder.forEachIndexed { index, id ->
+                val key = if (id in visible) replacements.next() else id
+                put(key, index.toLong())
+            }
+        }
     }
 }

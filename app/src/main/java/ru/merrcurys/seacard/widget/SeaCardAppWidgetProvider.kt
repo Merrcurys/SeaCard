@@ -1,6 +1,7 @@
 package ru.merrcurys.seacard.widget
 
 import android.app.PendingIntent
+import ru.merrcurys.seacard.data.repository.repositories
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -20,6 +21,18 @@ import ru.merrcurys.seacard.features.detail.CardDetailActivity
 class SeaCardAppWidgetProvider : AppWidgetProvider() {
 
     private val widgetScope = CoroutineScope(Dispatchers.IO)
+
+    @Suppress("DEPRECATION")
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        if (Build.VERSION.SDK_INT < 31) {
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_cards_grid)
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -68,9 +81,7 @@ class SeaCardAppWidgetProvider : AppWidgetProvider() {
         // RemoteViews.setInt(..., "setNumColumns", n) на Android 10/11 бросает ActionException
         // и лончер показывает «Не удалось загрузить виджет». Колонки задаём статически
         // отдельными layout'ами.
-        val widgetColumns = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            .getInt("widget_columns", 2)
-            .coerceIn(1, 4)
+        val widgetColumns = context.repositories.settings.widgetColumns.value
         val views = RemoteViews(context.packageName, layoutForColumns(widgetColumns))
         if (cards.isEmpty()) {
             views.setViewVisibility(R.id.widget_cards_grid, View.GONE)

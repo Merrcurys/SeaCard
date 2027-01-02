@@ -1,5 +1,6 @@
 package ru.merrcurys.seacard.core.utils
 
+import ru.merrcurys.seacard.core.design.CARD_ASPECT_RATIO
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -36,7 +37,7 @@ object ColorCoverGenerator {
      * и с переносом на несколько строк, чтобы текст целиком поместился в обложку.
      */
     fun generateColorCoverBitmap(name: String, color: Int): Bitmap? = try {
-        val aspectRatio = 1.574f
+        val aspectRatio = CARD_ASPECT_RATIO
         val width = 600
         val height = (width / aspectRatio).toInt()
         val bitmap = createBitmap(width, height)
@@ -135,7 +136,7 @@ object ColorCoverGenerator {
      * Нужно, чтобы не перегенерировать пользовательские фото при смене только акцентного цвета.
      */
     fun isGeneratedColorCover(coverPath: String, cardColor: Int): Boolean {
-        if (coverPath.startsWith("cards/")) return false
+        if (coverPath.startsWith("cards/") || File(coverPath).name.startsWith("photo_")) return false
         val bitmap = BitmapFactory.decodeFile(coverPath) ?: return false
         return try {
             val expectedRgb = cardColor and 0xFFFFFF
@@ -190,7 +191,7 @@ object ColorCoverGenerator {
             if (!coversDir.exists()) coversDir.mkdirs()
             val file = File(coversDir, fileName)
             FileOutputStream(file).use { out ->
-                bitmap.compress(webpLossyFormat, 90, out)
+                check(bitmap.compress(webpLossyFormat, 90, out))
             }
             return file.absolutePath
         } catch (e: Exception) {
